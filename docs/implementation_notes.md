@@ -1,8 +1,31 @@
 # SpellingBeast - Implementation Notes
 
-## Scope
+## Current release v2.4 — Dreamy Fantasy World
 
-This document records technical decisions for the implemented project foundation and Word Lists phase. Product behavior remains governed by `spec_spelling.md` and `decisions_spelling.md`.
+This release redesigns the signed-in experience in `code/` around a local inline-SVG/CSS fantasy sky world. It preserves the established spelling session and Adventure domain/backend/auth/persistence contracts. `docs/spec_spelling_v2.4.md` is the product source of truth; `docs/tasks_spelling_v2.4.md` records the delivery tasks.
+
+### Hub, active Word Bank, and Adventure
+
+- `app.js` presents the Adventure hub as the signed-in landing view. The page derives star totals from the active list's persisted level progress and word/list chips from the loaded lists; no economy or placeholder counters exist.
+- The active list is a view preference in browser localStorage under `spellingbeast:active-word-list:<owner>`, where `<owner>` is the signed-in user ID or `local`. This adds no database/API field and is not synced as progress. A single existing list auto-selects; multiple lists can be explicitly switched in Word Bank; no list routes Play to Word Bank.
+- Play/Resume starts the existing recommended unlocked level directly. Completed-level replay, lock rules, best stars, save confirmation/retry, map return, word generation, scoring, audio, answer evaluation, and learning state transitions continue to come from existing modules.
+- Word Bank remains the existing list manager with create/import/edit/delete, TXT/CSV/textarea formats, Free Practice, Mistakes, and account controls. Deleting an active list selects a remaining list or clears the active view preference. Account identity changes clear the in-memory selection before resolving the new owner's preference.
+
+### Visual, localization, and accessibility
+
+- `styles.css` defines the v2.4 pastel-sky palette, responsive cloud surfaces, cloud level cards, large Play/Resume, Word Bank, and compact practice/feedback/completion treatments. Decorative bee/cloud/hill/flower icons use the local SVG sprite in `index.html`; decorative scene content is `aria-hidden`, pointer-inert, and does not load raster/external assets.
+- Hub, active bank, level status, and calls to action are localized in English and Simplified Chinese. Existing native controls, visible keyboard focus, lock labels, disabled locked levels, reduced-motion handling, and minimum interactive target sizes are retained or extended.
+- On narrow screens the lock and star summary have separate grid columns; Word Bank management actions are kept compact; the small-screen sparkle is hidden so it cannot cross the heading. Page content scrolls normally and the Word Bank action follows the level sequence without covering it.
+
+### v2.4 verification and artifacts
+
+- Local real-browser server: `python3 -m http.server 8765 --directory code`; UI E2E URL: `http://127.0.0.1:8765/?local=1`.
+- `npm test` passed: 24 client/server TAP tests, 13 Adventure-domain tests, 2 API-client tests, 6 remote-persistence tests, and all direct `code/*.test.js` suites.
+- `sh code/wordlists-ui.e2e.sh`, `sh code/practice-ui.e2e.sh`, `sh code/mistakes-ui.e2e.sh`, `sh code/adventure-ui.e2e.sh`, and `sh code/fantasy-hub-v2.4.e2e.sh` each passed against the local server. The v2.4 suite covers empty hub routing, first bank creation, active-list switching/persistence, data-derived counters, Resume/replay, level states/locks, feedback/completion, Chinese, touch targets, overflow, decorative semantics, and reduced motion.
+- Screenshots captured and visually inspected in `artifacts/v2.4/`: 320×568, 390×844 and 1440×1000 hub, full-page mobile hub, empty hub, mobile/desktop Word Bank, Free Practice, Adventure practice, incorrect feedback, completion, and Mistakes. Fixtures are synthetic and isolated in local browser storage; no user data was used.
+- No dependency, database, API, schema, or migration was added or changed. Live authenticated Neon cross-device sync was not run; this release changes no account or remote persistence contract.
+
+## Historical project implementation notes (pre-v2.4)
 
 ## Application structure
 

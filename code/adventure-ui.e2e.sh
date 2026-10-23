@@ -14,6 +14,9 @@ agent-browser --session "$SESSION" set media light reduced-motion
 agent-browser --session "$SESSION" eval "localStorage.clear(); localStorage.setItem('spellingbeast:word-lists', JSON.stringify([{id:'quest',name:'Quest Words',words:['cat','cat','cat','cat','cat','dog'],createdAt:'2026-01-01T00:00:00.000Z',updatedAt:'2026-01-01T00:00:00.000Z'}])); location.reload(); 'seeded'" >/dev/null
 agent-browser --session "$SESSION" wait 400
 
+agent-browser --session "$SESSION" scrollintoview '#word-bank'
+agent-browser --session "$SESSION" click '#word-bank'
+agent-browser --session "$SESSION" wait 100
 agent-browser --session "$SESSION" focus '.adventure-list[data-list-id="quest"]'
 agent-browser --session "$SESSION" press Enter
 agent-browser --session "$SESSION" wait 200
@@ -23,8 +26,8 @@ agent-browser --session "$SESSION" is enabled '.level-button[data-level="2"]' | 
 agent-browser --session "$SESSION" get count '.level-card--recommended' | grep -x '1'
 agent-browser --session "$SESSION" get count '.level-card--locked' | grep -x '1'
 agent-browser --session "$SESSION" eval "[...document.querySelectorAll('.level-button')].map(n=>Number(n.dataset.level)).join(',')==='1,2'" | grep -x 'true'
-agent-browser --session "$SESSION" eval "document.querySelector('.adventure-scenery').getAttribute('aria-hidden')==='true' && getComputedStyle(document.querySelector('.adventure-scenery')).pointerEvents==='none'" | grep -x 'true'
-agent-browser --session "$SESSION" eval "document.activeElement === document.body" | grep -x 'true'
+agent-browser --session "$SESSION" eval "document.querySelector('.fantasy-scene').getAttribute('aria-hidden')==='true' && getComputedStyle(document.querySelector('.fantasy-scene')).pointerEvents==='none'" | grep -x 'true'
+agent-browser --session "$SESSION" eval "document.activeElement.id==='play-adventure'" | grep -x 'true'
 agent-browser --session "$SESSION" get text '.level-card__hint' | grep -F 'Pass the previous level'
 agent-browser --session "$SESSION" focus '.level-button[data-level="1"]'
 agent-browser --session "$SESSION" press Enter
@@ -91,25 +94,28 @@ agent-browser --session "$SESSION" eval "localStorage.setItem('spellingbeast:loc
 agent-browser --session "$SESSION" wait --load domcontentloaded
 agent-browser --session "$SESSION" wait 200
 agent-browser --session "$SESSION" eval "document.documentElement.lang==='en'" | grep -x 'true'
+agent-browser --session "$SESSION" scrollintoview '#word-bank'
+agent-browser --session "$SESSION" click '#word-bank'
+agent-browser --session "$SESSION" wait 100
 agent-browser --session "$SESSION" click '.adventure-list[data-list-id="long"]'
 agent-browser --session "$SESSION" wait 300
 agent-browser --session "$SESSION" get count '.level-button' | grep -x '30'
 agent-browser --session "$SESSION" get count '.level-card--completed' | grep -x '20'
 agent-browser --session "$SESSION" get count '.level-card--recommended' | grep -x '1'
 agent-browser --session "$SESSION" get count '.level-card--locked' | grep -x '9'
-agent-browser --session "$SESSION" get count '.journey-trail' | grep -x '29'
-agent-browser --session "$SESSION" eval "[...document.querySelectorAll('.journey-trail')].every(n=>n.getAttribute('aria-hidden')==='true'&&getComputedStyle(n).pointerEvents==='none')" | grep -x 'true'
+agent-browser --session "$SESSION" get count '.cloud-level-list > .level-card' | grep -x '30'
+agent-browser --session "$SESSION" eval "document.querySelector('.fantasy-scene').getAttribute('aria-hidden')==='true' && getComputedStyle(document.querySelector('.fantasy-scene')).pointerEvents==='none'" | grep -x 'true'
 agent-browser --session "$SESSION" eval "[...document.querySelectorAll('.level-button')].every((node,index)=>Number(node.dataset.level)===index+1)" | grep -x 'true'
 agent-browser --session "$SESSION" eval "[...document.querySelectorAll('.level-button:not(:disabled)')].every((node,index)=>Number(node.dataset.level)===index+1)" | grep -x 'true'
-agent-browser --session "$SESSION" eval "(()=>{const r=document.querySelector('[data-level=\"21\"]').getBoundingClientRect();return r.top<innerHeight&&r.bottom>0&&document.activeElement===document.body})()" | grep -x 'true'
+agent-browser --session "$SESSION" eval "document.querySelector('.level-button[data-level=\"21\"]').getAttribute('aria-label').includes('recommended') && document.activeElement.id==='play-adventure'" | grep -x 'true'
 agent-browser --session "$SESSION" eval "[...document.querySelectorAll('.level-button:disabled')].every(n=>n.disabled)" | grep -x 'true'
-agent-browser --session "$SESSION" eval "getComputedStyle(document.querySelector('.level-card--recommended .level-node')).animationName==='none' && getComputedStyle(document.querySelector('.level-bee')).animationName==='none'" | grep -x 'true'
+agent-browser --session "$SESSION" eval "matchMedia('(prefers-reduced-motion: reduce)').matches && getComputedStyle(document.querySelector('.level-button')).animationName==='none' && getComputedStyle(document.querySelector('.fantasy-scene')).animationName==='none'" | grep -x 'true'
 
 for viewport in '320 568' '390 844' '1280 800'; do
   set -- $viewport
   agent-browser --session "$SESSION" set viewport "$1" "$2"
   agent-browser --session "$SESSION" wait 100
-  agent-browser --session "$SESSION" eval "document.documentElement.scrollWidth<=innerWidth && [...document.querySelectorAll('.level-node')].every(n=>{const r=n.getBoundingClientRect();return r.width>=48&&r.height>=48})" | grep -x 'true'
+  agent-browser --session "$SESSION" eval "document.documentElement.scrollWidth<=innerWidth && [...document.querySelectorAll('.level-button')].every(n=>{const r=n.getBoundingClientRect();return r.width>=48&&r.height>=48})" | grep -x 'true'
 done
 
 agent-browser --session "$SESSION" focus '#language-toggle'

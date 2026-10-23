@@ -11,6 +11,9 @@ agent-browser --session "$SESSION" open 'http://127.0.0.1:8765/?local=1'
 agent-browser --session "$SESSION" wait 500
 agent-browser --session "$SESSION" eval "localStorage.setItem('spellingbeast:word-lists', JSON.stringify([{id:'animals',name:'Animals',words:['ant','bear'],createdAt:'2026-01-01T00:00:00.000Z',updatedAt:'2026-01-01T00:00:00.000Z'}])); location.reload(); 'seeded'" >/dev/null
 agent-browser --session "$SESSION" wait 500
+agent-browser --session "$SESSION" scrollintoview '#word-bank'
+agent-browser --session "$SESSION" click '#word-bank'
+agent-browser --session "$SESSION" wait 100
 
 # Keep the shuffled session deterministic so the expected answers are stable.
 agent-browser --session "$SESSION" eval "Math.random=()=>0.999; 'random fixed'" >/dev/null

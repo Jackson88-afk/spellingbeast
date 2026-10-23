@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const adventureDomain = require('./adventure.js');
 
 function escapeHtml(value) {
   return String(value)
@@ -304,6 +305,7 @@ function loadAppSandbox(overrides = {}) {
     setImmediate,
     setTimeout,
     SpellingBeastAudio: audio,
+    SpellingBeastAdventure: overrides.adventure || adventureDomain,
     SpellingBeastMistake: mistake,
     SpellingBeastPersistence: persistence,
     SpellingBeastPractice: practice,
@@ -329,6 +331,7 @@ async function testPlayWordRequiresExplicitUserClick() {
 
   assert.equal(playWordCalls.length, 0);
 
+  await document.getElementById('word-bank').click();
   const listButton = document.querySelectorAll('.practice-list')[0];
   await listButton.click();
   const allButton = document.querySelectorAll('[data-size]').find((button) => button.dataset.size === 'All');
@@ -355,6 +358,7 @@ async function testPlayWordFailureIsVisibleToTheChild() {
     },
   });
 
+  await document.getElementById('word-bank').click();
   await document.querySelectorAll('.practice-list')[0].click();
   await document.querySelectorAll('[data-size]').find((button) => button.dataset.size === 'All').click();
   await document.getElementById('start-practice').click();
@@ -367,6 +371,7 @@ async function testPlayWordFailureIsVisibleToTheChild() {
 async function testPracticeFocusReturnsToAnswerAfterEnteringPractice() {
   const { document } = loadAppSandbox();
 
+  await document.getElementById('word-bank').click();
   await document.querySelectorAll('.practice-list')[0].click();
   await document.querySelectorAll('[data-size]').find((button) => button.dataset.size === 'All').click();
   await document.getElementById('start-practice').click();

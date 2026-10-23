@@ -1,12 +1,24 @@
-# Spelling Bee - Implementation Progress
+# SpellingBeast - Implementation Progress
 
-Specification: spec_spelling.md
+Specification: `docs/spec_spelling_v2.4.md`
 
-Specification Version: 1.1
+Specification Version: 2.4
 
-Status: v2.3 Illustrated Adventure Journey implemented and verified locally
+Status: v2.4 Dreamy Fantasy World UI implemented and locally verified on `feat/fantasy-world-ui-v2.4`.
 
-Current Phase: v2.3 Illustrated Adventure Journey (TASK-230 through TASK-236 completed)
+Current Phase: v2.4 Dreamy Fantasy World UI (TASK-240 through TASK-246 completed).
+
+## v2.4 Current Release — Dreamy Fantasy World UI
+
+- TASK-240 through TASK-246 are implemented. The signed-in landing view is a dreamy sky-world hub with original inline SVG/CSS scenery and bee mascot, real Adventure-star/word/list-count chips, an active Word Bank selector, a dominant Play/Resume action, ascending cloud level cards, and persistent Word Bank/Mistakes controls.
+- Empty accounts route Play to Word Bank; the sole list is auto-selected; multiple lists have an explicit Change/use-bank path. Active-list choice is a browser view preference keyed by local/auth owner and adds no API/schema field. Play resumes the recommended unlocked level; all-passed state keeps the existing replay behavior.
+- Existing Word Bank create/import/edit/delete, Free Practice, Mistakes, audio, answer feedback, completion, save retry, authentication, and per-list Adventure persistence remain in the established flows. English and Simplified Chinese strings cover the new hub and status labels. No new dependency, database/API/schema/migration, currency, life, or scoring rule was introduced.
+- `npm test`: passed (24 client/server TAP tests, 13 Adventure domain tests, 2 API-client tests, 6 remote-persistence tests, plus all direct `code/*.test.js` suites).
+- Real-browser UI E2E (each returned exit 0): `sh code/wordlists-ui.e2e.sh`, `sh code/practice-ui.e2e.sh`, `sh code/mistakes-ui.e2e.sh`, `sh code/adventure-ui.e2e.sh`, and `sh code/fantasy-hub-v2.4.e2e.sh` against `http://127.0.0.1:8765/?local=1`.
+- Visually inspected real-browser hub screenshots at 320×568, 390×844, and 1440×1000; also inspected empty hub, mobile/desktop Word Bank, Free Practice, Adventure practice, incorrect feedback, completion, and Mistakes. Artifacts are in `artifacts/v2.4/`.
+- Live authenticated Neon/account sync was not exercised; v2.4 made no auth or persistence-contract/backend changes. The final implementation report records the pushed commit SHA, branch URL, and remote/local SHA comparison.
+
+## Historical project log (v1–v2.3)
 
 ## 1. Product Documentation Status
 
@@ -180,20 +192,20 @@ The following documents have been created:
     
 - TASK-109 - Full Regression and Visual Acceptance: In Progress
     
-## 3. Current Blockers
+## 3. Historical Blockers (archived for v1)
 
 No current blockers.
 
-## 4. Current Developer Task
+## 4. Previous Developer Task (archived)
 
 TASK-103 - Create / Import Word List UI.
 
-## 5. Expected Next Developer Actions
+## 5. Previous Expected Next Actions (archived)
 
 Complete TASK-103 without changing import behavior, then run direct tests and coordinator browser acceptance before starting TASK-104.
 
 
-## 6. Product Scope Guardrail
+## 6. v1 Product Scope Guardrail (historical; superseded by active v2.x specs)
 
 The following features are explicitly excluded from v1:
 
@@ -272,7 +284,7 @@ Practice Mistakes
 
 Remove Correctly Practiced Mistakes
 
-## 8. Important Product Decisions
+## 8. Important v1 Product Decisions (historical)
 
 The following decisions are locked for v1.
 
@@ -324,7 +336,7 @@ Backend:
 
 Not required.
 
-## 9. Development Notes
+## 9. Historical Development Notes (v1)
 
 TASK-010 - Word List Model completed. Word list domain model implemented with id, name, words, createdAt, updatedAt, plus validation, id generation, and word management operations.
 

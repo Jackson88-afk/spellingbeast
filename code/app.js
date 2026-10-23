@@ -24,6 +24,7 @@ function initApp() {
   let view = 'home';
   let message = '';
   let selectedListId = null;
+  let activeListId = null;
   let selectedSessionSize = 5;
   let practice = null;
   let practiceList = null;
@@ -151,6 +152,8 @@ function initApp() {
       logoutButton.disabled = true;
       try { if (apiClient) await apiClient.signOut(); } catch (_error) {}
       authUser = null;
+      activeListId = null;
+      selectedListId = null;
       authMode = 'login';
       authMessage = '';
       logoutButton.hidden = true;
@@ -298,6 +301,8 @@ function initApp() {
       throw Object.assign(new Error('Authentication required.'), { code: 'unauthorized' });
     }
     authUser = current.user;
+    activeListId = null;
+    selectedListId = null;
     setAuthenticatedHeader(true);
     try {
       await persistence.initialize();
@@ -334,6 +339,11 @@ function initApp() {
       return;
     }
 
+    if (view === 'wordbank') {
+      renderWordBank(lists, mistakeSummary);
+      return;
+    }
+
     if (view === 'setup') {
       renderSetup(lists);
       return;
@@ -344,8 +354,8 @@ function initApp() {
       return;
     }
 
-    if (view === 'adventure') {
-      renderAdventureMap(lists);
+    if (view === 'adventure' || view === 'home') {
+      renderHome(lists, mistakeSummary);
       return;
     }
 
@@ -358,11 +368,161 @@ function initApp() {
     focusPendingTarget();
   }
 
+  function activeListStorageKey() {
+    const owner = authUser && authUser.id ? String(authUser.id) : 'local';
+    return `spellingbeast:active-word-list:${owner}`;
+  }
+
+  function persistActiveList(listId) {
+    activeListId = listId || null;
+    selectedListId = activeListId;
+    try {
+      if (activeListId) window.localStorage.setItem(activeListStorageKey(), activeListId);
+      else window.localStorage.removeItem(activeListStorageKey());
+    } catch (_error) {
+      // Active-list choice is a view preference; failure must not block learning.
+    }
+  }
+
+  function resolveActiveList(lists) {
+    if (!lists.length) {
+      activeListId = null;
+      selectedListId = null;
+      return null;
+    }
+    let active = lists.find((list) => list.id === activeListId) || null;
+    if (!active) {
+      let preferredId = '';
+      try { preferredId = window.localStorage.getItem(activeListStorageKey()) || ''; } catch (_error) {}
+      active = lists.find((list) => list.id === preferredId) || lists[0];
+    }
+    activeListId = active.id;
+    selectedListId = active.id;
+    try { window.localStorage.setItem(activeListStorageKey(), active.id); } catch (_error) {}
+    return active;
+  }
+
   function renderHome(lists, mistakeSummary) {
+    const list = resolveActiveList(lists);
+    const allProgress = typeof persistence.loadLevelProgress === 'function' ? persistence.loadLevelProgress() : [];
+    const levels = list ? SpellingBeastAdventure.createLevels(list.words) : [];
+    const progress = list ? SpellingBeastAdventure.progressForList(allProgress, list.id) : {};
+    const totalStars = list ? SpellingBeastAdventure.totalStars(levels, progress) : 0;
+    const recommended = list ? SpellingBeastAdventure.recommendedLevel(levels, progress) : null;
+    const allPassed = Boolean(levels.length && levels.every((level) => Number(progress[level.number] || 0) > 0));
+    const hasProgress = totalStars > 0;
+    const playLabel = allPassed ? 'hub.replay' : hasProgress ? 'hub.resume' : 'hub.play';
+    const wordChipLabel = list?.words.length === 1 ? t('hub.word') : t('hub.words', { count: list ? list.words.length : 0 });
+    const listChipLabel = lists.length === 1 ? t('hub.list') : t('hub.lists', { count: lists.length });
+    const starChipLabel = totalStars === 1 ? t('hub.star') : t('hub.stars', { count: totalStars });
+    const wordCountAriaLabel = list?.words.length === 1 ? t('hub.wordCountOneLabel') : t('hub.wordCountLabel', { count: list ? list.words.length : 0 });
+    const listCountAriaLabel = lists.length === 1 ? t('hub.listCountOneLabel') : t('hub.listCountLabel', { count: lists.length });
+    const activeWordCountLabel = list?.words.length === 1 ? t('home.wordCountOne') : t('home.wordCount', { count: list ? list.words.length : 0 });
+
+    app.innerHTML = `
+      <section class="card fantasy-hub" aria-labelledby="hub-title">
+        <div class="fantasy-scene" aria-hidden="true">
+          ${svgIcon('cloud', 'fantasy-cloud fantasy-cloud--one')}
+          ${svgIcon('cloud', 'fantasy-cloud fantasy-cloud--two')}
+          ${svgIcon('flower', 'fantasy-flower fantasy-flower--one')}
+          ${svgIcon('hill', 'fantasy-hill')}
+          <span class="fantasy-sparkle fantasy-sparkle--one">✦</span><span class="fantasy-sparkle fantasy-sparkle--two">✧</span>
+        </div>
+        <div class="hub-progress" aria-label="${t('hub.progressLabel')}">
+          <span class="progress-chip" aria-label="${t('adventure.totalStarsLabel', { count: totalStars })}">${svgIcon('star', 'progress-chip__icon')}<span>${starChipLabel}</span></span>
+          <span class="progress-chip" aria-label="${wordCountAriaLabel}">${svgIcon('cloud', 'progress-chip__icon')}<span>${wordChipLabel}</span></span>
+          <span class="progress-chip" aria-label="${listCountAriaLabel}"><span class="progress-chip__list-mark" aria-hidden="true">▤</span><span>${listChipLabel}</span></span>
+        </div>
+        <header class="fantasy-hero">
+          <div class="fantasy-hero__copy">
+            <p class="eyebrow">${t('hub.eyebrow')}</p>
+            <h2 id="hub-title">${t('hero.brand')}</h2>
+            <p class="fantasy-hero__lead">${t('hub.title')}</p>
+          </div>
+          <div class="fantasy-mascot" aria-hidden="true">${svgIcon('bee', 'fantasy-mascot__bee')}<span class="mascot-sparkle">✦</span></div>
+        </header>
+        <section class="hub-active-bank" aria-label="${t('hub.activeBankLabel')}">
+          ${list ? `<div class="hub-active-bank__copy"><span class="hub-active-bank__label">${t('hub.activeBank')}</span><strong>${escapeHtml(list.name)}</strong><span>${activeWordCountLabel}</span></div>` : `<div class="hub-active-bank__copy"><span class="hub-active-bank__label">${t('hub.activeBank')}</span><strong>${t('hub.noBank')}</strong></div>`}
+          ${list ? `<button type="button" class="secondary-button hub-change-bank" id="change-word-bank">${t('hub.changeBank')}</button>` : ''}
+        </section>
+        <button type="button" id="play-adventure" class="hub-play-button">
+          <span class="hub-play-button__label">${t(playLabel)}</span>
+          ${svgIcon('arrow', 'hub-play-button__arrow')}
+        </button>
+        <section class="hub-levels" aria-labelledby="hub-levels-title">
+          <div class="hub-levels__heading"><h3 id="hub-levels-title">${t('hub.levelsTitle')}</h3></div>
+          ${levels.length ? `<ol class="cloud-level-list" aria-label="${t('adventure.levelsLabel')}">
+            ${levels.map((level) => {
+              const stars = Number(progress[level.number] || 0);
+              const unlocked = SpellingBeastAdventure.isLevelUnlocked(level.number, progress);
+              const isRecommended = level.number === recommended && stars === 0;
+              const state = !unlocked ? 'locked' : isRecommended ? 'recommended' : stars > 0 ? 'completed' : 'available';
+              const stateLabel = t(`adventure.${state}`);
+              const labelKey = state === 'locked' ? 'adventure.lockedAria' : `adventure.${state}Aria`;
+              const ariaLabel = t(labelKey, { level: level.number, stars });
+              const worldName = t(`hub.world${((level.number - 1) % 8) + 1}`);
+              return `<li class="level-card level-card--${state}" data-state="${state}" data-level="${level.number}">
+                <button type="button" class="level-button" data-level="${level.number}" aria-label="${ariaLabel}" ${unlocked ? '' : `disabled tabindex="-1" title="${t('adventure.lockHint')}"`}>
+                  <span class="level-card__copy"><span class="level-card__number">${t('adventure.level', { level: level.number })}</span><strong class="level-card__world-name">${worldName}</strong><span class="level-card__status">${stateLabel}${isRecommended ? ` · ${t('adventure.start')}` : ''}</span></span>
+                  ${renderStars(stars, 'adventure.bestStars')}
+                  ${state === 'locked' ? svgIcon('lock', 'level-card__lock') : ''}
+                </button>
+                ${unlocked ? '' : `<p class="level-card__hint">${t('adventure.lockHint')}</p>`}
+              </li>`;
+            }).join('')}
+          </ol>` : `<p class="empty-state hub-empty-levels">${t('hub.emptyLevels')}</p>`}
+        </section>
+        <div class="hub-bottom-actions">
+          <button type="button" id="word-bank" class="hub-wordbank-button">${svgIcon('cloud', 'hub-wordbank-button__icon')}<span>${t('hub.wordBank')}</span><span class="hub-wordbank-button__arrow" aria-hidden="true">→</span></button>
+          <button type="button" id="hub-mistakes" class="hub-mistakes-button">${t('home.mistakesButton', { count: mistakeSummary.count })}</button>
+        </div>
+        <p class="status hub-message" id="home-message"${message ? '' : ' hidden'} role="status">${escapeHtml(message)}</p>
+      </section>`;
+
+    const changeBankButton = document.getElementById('change-word-bank');
+    if (changeBankButton) changeBankButton.addEventListener('click', () => {
+      message = '';
+      queueFocus(list ? `.adventure-list[data-list-id="${list.id}"]` : '#add-list');
+      view = 'wordbank';
+      render();
+    });
+    document.getElementById('word-bank').addEventListener('click', () => {
+      message = '';
+      queueFocus(list ? `.adventure-list[data-list-id="${list.id}"]` : '#add-list');
+      view = 'wordbank';
+      render();
+    });
+    document.getElementById('hub-mistakes').addEventListener('click', () => openMistakes());
+    document.getElementById('play-adventure').addEventListener('click', () => {
+      if (!list) {
+        view = 'wordbank';
+        queueFocus('#add-list');
+        render();
+        return;
+      }
+      if (recommended) startAdventureLevel(recommended);
+    });
+    document.querySelectorAll('.level-button:not(:disabled)').forEach((button) => {
+      button.addEventListener('click', () => startAdventureLevel(Number(button.dataset.level)));
+    });
+    if (adventureMapPositionPending && recommended) {
+      adventureMapPositionPending = false;
+      const target = document.querySelector(`.level-button[data-level="${recommended}"]`);
+      if (target && typeof target.scrollIntoView === 'function') {
+        const positionTarget = () => target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+        if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(positionTarget);
+        else positionTarget();
+      }
+    }
+    focusPendingTarget();
+  }
+
+  function renderWordBank(lists, mistakeSummary) {
     const deletingListRecord = lists.find((list) => list.id === deletingListId);
     app.innerHTML = `
       <section class="card home-screen">
         <div class="section-heading home-heading">
+          <button type="button" class="link-button" id="back-home">${t('hub.back')}</button>
           <h2>${t('home.title')}</h2>
           <div class="action-row home-actions">
             <button type="button" id="add-list">${t('home.addListButton')}</button>
@@ -374,11 +534,12 @@ function initApp() {
             <li class="word-list-item">
               <div class="word-list-item__copy">
                 <strong>${escapeHtml(list.name)}</strong>
-                <span>${t('home.wordCount', { count: list.words.length })}</span>
+                <span>${list.words.length === 1 ? t('home.wordCountOne') : t('home.wordCount', { count: list.words.length })}</span>
+                ${list.id === activeListId ? `<span class="active-list-status">${t('hub.activeBank')}</span>` : ''}
               </div>
               <div class="word-list-item__actions">
-                <button type="button" class="practice-list" data-list-id="${escapeHtml(list.id)}">${t('setup.startButton')}</button>
-                <button type="button" class="adventure-list secondary-button" data-list-id="${escapeHtml(list.id)}">${t('adventure.action')}</button>
+                <button type="button" class="adventure-list secondary-button" data-list-id="${escapeHtml(list.id)}">${list.id === activeListId ? t('hub.active') : t('hub.useBank')}</button>
+                <button type="button" class="practice-list secondary-button" data-list-id="${escapeHtml(list.id)}">${t('setup.startButton')}</button>
                 <button type="button" class="edit-list secondary-button" data-list-id="${escapeHtml(list.id)}">${t('list.edit')}</button>
                 <button type="button" class="delete-list danger-button" data-list-id="${escapeHtml(list.id)}">${t('list.delete')}</button>
               </div>
@@ -397,6 +558,11 @@ function initApp() {
           </div>
         </dialog>` : ''}`;
 
+    document.getElementById('back-home').addEventListener('click', () => {
+      queueFocus('#word-bank');
+      view = 'home';
+      render();
+    });
     document.getElementById('add-list').addEventListener('click', () => {
       editingListId = null;
       queueFocus('#list-name');
@@ -406,10 +572,19 @@ function initApp() {
     });
     document.getElementById('mistakes').addEventListener('click', () => openMistakes());
     document.querySelectorAll('.practice-list').forEach((button) => {
-      button.addEventListener('click', () => openPracticeSetup(button.dataset.listId));
+      button.addEventListener('click', () => {
+        persistActiveList(button.dataset.listId);
+        openPracticeSetup(button.dataset.listId);
+      });
     });
     document.querySelectorAll('.adventure-list').forEach((button) => {
-      button.addEventListener('click', () => openAdventure(button.dataset.listId));
+      button.addEventListener('click', () => {
+        persistActiveList(button.dataset.listId);
+        message = '';
+        queueFocus('#play-adventure');
+        view = 'home';
+        render();
+      });
     });
     document.querySelectorAll('.edit-list').forEach((button) => {
       button.addEventListener('click', () => {
@@ -455,6 +630,10 @@ function initApp() {
       render();
       try {
         await persistence.deleteWordList(deletingListId);
+        if (activeListId === deletingListId) {
+          const remainingLists = persistence.loadWordLists();
+          persistActiveList(remainingLists[0]?.id || null);
+        }
         deletingListId = null;
         message = t('list.deleted');
       } catch (_error) {
@@ -511,13 +690,13 @@ function initApp() {
 
     document.getElementById('back-home').addEventListener('click', () => {
       message = '';
-      queueFocus('#add-list');
+      queueFocus('#word-bank');
       view = 'home';
       render();
     });
     document.getElementById('mistakes-home').addEventListener('click', () => {
       message = '';
-      queueFocus('#add-list');
+      queueFocus('#word-bank');
       view = 'home';
       render();
     });
@@ -533,7 +712,7 @@ function initApp() {
       : null;
     if (editingListId && !editingList) {
       editingListId = null;
-      view = 'home';
+      view = 'wordbank';
       render();
       return;
     }
@@ -572,7 +751,7 @@ function initApp() {
     document.getElementById('back-home').addEventListener('click', () => {
       editingListId = null;
       queueFocus('#add-list');
-      view = 'home';
+      view = 'wordbank';
       render();
     });
     document.getElementById('import-form').addEventListener('submit', saveImport);
@@ -612,7 +791,7 @@ function initApp() {
             const pathX = { left: 50, center: 150, right: 250 };
             return `<li class="level-card level-card--${state} journey-path__stop journey-path__stop--${position}" data-state="${state}">
               ${nextPosition ? `<svg class="journey-trail" viewBox="0 0 300 166" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M ${pathX[position]} 0 C ${pathX[position]} 58, ${pathX[nextPosition]} 108, ${pathX[nextPosition]} 166"></path></svg>` : ''}
-              <button type="button" class="level-button" data-level="${level.number}" aria-label="${label}" ${unlocked ? '' : `disabled title="${t('adventure.lockHint')}"`}>
+              <button type="button" class="level-button" data-level="${level.number}" aria-label="${label}" ${unlocked ? '' : `disabled tabindex="-1" title="${t('adventure.lockHint')}"`}>
                 ${isRecommended ? `<span class="level-bee">${svgIcon('bee', 'level-bee__icon')}<span>${t('adventure.start')}</span></span>` : ''}
                 <span class="level-node" aria-hidden="true">
                   ${state === 'locked' ? svgIcon('lock', 'level-node__lock') : `<span class="level-node__number">${level.number}</span>`}
@@ -655,7 +834,7 @@ function initApp() {
   function renderSetup(lists) {
     const list = lists.find((entry) => entry.id === selectedListId);
     if (!list) {
-      queueFocus('#add-list');
+      queueFocus('#play-adventure');
       view = 'home';
       render();
       return;
@@ -685,7 +864,7 @@ function initApp() {
       </section>`;
 
     document.getElementById('back-home').addEventListener('click', () => {
-      queueFocus('#add-list');
+      queueFocus('#play-adventure');
       view = 'home';
       render();
     });
@@ -781,7 +960,7 @@ function initApp() {
         practiceList = null;
         practiceMode = 'normal';
         audioMessage = '';
-        queueFocus('#add-list');
+        queueFocus('#play-adventure');
         view = 'home';
         render();
       });
@@ -860,7 +1039,7 @@ function initApp() {
       practiceList = null;
       practiceMode = 'normal';
       audioMessage = '';
-      queueFocus(wasMistakePractice ? '#back-home' : wasAdventure ? `[data-level="${adventureLevelNumber}"]` : '#add-list');
+      queueFocus(wasMistakePractice ? '#back-home' : wasAdventure ? `.level-button[data-level="${adventureLevelNumber}"]` : '#play-adventure');
       view = wasMistakePractice ? 'mistakes' : wasAdventure ? 'adventure' : 'home';
       render();
     });
@@ -1004,6 +1183,7 @@ function initApp() {
       practiceMode = 'normal';
       view = 'adventure';
       adventureMapPositionPending = true;
+      queueFocus(`.level-button[data-level="${adventureLevelNumber}"]`);
       render();
     });
     const next = document.getElementById('next-level');
@@ -1051,7 +1231,7 @@ function initApp() {
 
   function showHomeMessage(text) {
     message = text;
-    queueFocus('#add-list');
+    queueFocus('#play-adventure');
     view = 'home';
     render();
   }
@@ -1064,13 +1244,13 @@ function initApp() {
   }
 
   function openAdventure(listId) {
-    selectedListId = listId;
+    persistActiveList(listId);
     adventureLevelNumber = null;
     adventureAttemptStars = null;
     adventureSavePending = null;
     message = '';
-    view = 'adventure';
-    adventureMapPositionPending = true;
+    view = 'home';
+    adventureMapPositionPending = false;
     render();
   }
 
@@ -1196,15 +1376,17 @@ function initApp() {
         const oldSequence = normalizeSequence(existing?.words || []);
         const newSequence = normalizeSequence(result.words);
         const progressWasReset = Boolean(existing && (oldSequence.length !== newSequence.length || oldSequence.some((word, index) => word !== newSequence[index])));
-        await persistence.saveWordList(SpellingBeastWordList.createWordList({
+        const savedList = SpellingBeastWordList.createWordList({
           id: existing?.id || SpellingBeastWordList.createId(),
           name: form.elements.name.value.trim(),
           words: result.words,
           createdAt: existing?.createdAt,
           updatedAt: new Date().toISOString(),
-        }));
+        });
+        await persistence.saveWordList(savedList);
+        if (!activeListId || (existing && activeListId === existing.id)) persistActiveList(savedList.id);
         editingListId = null;
-        queueFocus('#add-list');
+        queueFocus('#play-adventure');
         view = 'home';
         message = t(progressWasReset ? 'list.savedProgressReset' : 'home.savedMessage');
         render();
@@ -1265,6 +1447,8 @@ function initApp() {
           return;
         }
         authUser = current.user;
+        activeListId = null;
+        selectedListId = null;
         setAuthenticatedHeader(true);
       }
       await persistence.initialize();
