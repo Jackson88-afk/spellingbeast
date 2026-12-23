@@ -1121,7 +1121,7 @@ function initApp() {
     const session = SpellingBeastSession.createPracticeSession(list, selectedSessionSize);
     practice = SpellingBeastPractice.createPracticeStateMachine(session);
     practice.start();
-    practiceList = list;
+    practiceList = { ...list, words: session.words };
     practiceMode = 'normal';
     audioMessage = '';
     audioPlaying = false;
