@@ -16,7 +16,8 @@ agent-browser --session "$SESSION" click '#word-bank'
 agent-browser --session "$SESSION" wait 100
 
 # Keep the shuffled session deterministic so the expected answers are stable.
-agent-browser --session "$SESSION" eval "Math.random=()=>0.999; 'random fixed'" >/dev/null
+agent-browser --session "$SESSION" eval "Math.random=()=>0; 'random fixed'" >/dev/null
+agent-browser --session "$SESSION" eval "window.__playedWords=[]; SpellingBeastAudio.playWord=async word=>{window.__playedWords.push(word); return {word};}; 'audio captured'" >/dev/null
 agent-browser --session "$SESSION" click '.practice-list[data-list-id="animals"]'
 agent-browser --session "$SESSION" wait 200
 agent-browser --session "$SESSION" click 'button[data-size="All"]'
@@ -24,14 +25,20 @@ agent-browser --session "$SESSION" wait 200
 agent-browser --session "$SESSION" click '#start-practice'
 agent-browser --session "$SESSION" wait 200
 
-agent-browser --session "$SESSION" fill '#answer' 'ant'
+agent-browser --session "$SESSION" click '#play-word'
+agent-browser --session "$SESSION" wait 100
+agent-browser --session "$SESSION" eval "window.__playedWords[0] === 'bear'" | grep -x 'true'
+agent-browser --session "$SESSION" fill '#answer' 'bear'
 agent-browser --session "$SESSION" click '#submit-answer'
 agent-browser --session "$SESSION" wait 200
 agent-browser --session "$SESSION" get text '#feedback' | grep -F 'Great job! Spelling correct.'
 agent-browser --session "$SESSION" click '#next-word'
 agent-browser --session "$SESSION" wait 200
 
-agent-browser --session "$SESSION" fill '#answer' 'bear'
+agent-browser --session "$SESSION" click '#play-word'
+agent-browser --session "$SESSION" wait 100
+agent-browser --session "$SESSION" eval "window.__playedWords[1] === 'ant'" | grep -x 'true'
+agent-browser --session "$SESSION" fill '#answer' 'ant'
 agent-browser --session "$SESSION" click '#submit-answer'
 agent-browser --session "$SESSION" wait 200
 agent-browser --session "$SESSION" click '#next-word'

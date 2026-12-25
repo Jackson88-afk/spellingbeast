@@ -3,6 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const adventureDomain = require('./adventure.js');
+const { createPracticeSession } = require('./session.js');
+const { createPracticeStateMachine, shouldShowPracticeMistakesAction } = require('./practice.js');
+const { createMistake } = require('./mistake.js');
 
 function escapeHtml(value) {
   return String(value)
@@ -380,10 +383,83 @@ async function testPracticeFocusReturnsToAnswerAfterEnteringPractice() {
   assert.equal(document.getElementById('answer').focused, true);
 }
 
+function loadShuffledPracticeApp(savedMistakes) {
+  const wordList = {
+    id: 'animals',
+    name: 'Animals',
+    words: ['ant', 'bear'],
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-02T00:00:00.000Z',
+  };
+  const persistence = {
+    createPersistence() {
+      return {
+        loadWordLists: () => [wordList],
+        loadActiveMistakes: () => [],
+        saveActiveMistake: (mistake) => savedMistakes.push(mistake),
+        deleteActiveMistake() {},
+      };
+    },
+  };
+  return loadAppSandbox({
+    persistence,
+    session: {
+      createPracticeSession: (list, size) => createPracticeSession(list, size, () => 0),
+    },
+    practice: { createPracticeStateMachine, shouldShowPracticeMistakesAction },
+    mistake: { createMistake },
+  });
+}
+
+async function startShuffledPractice(document) {
+  await document.getElementById('word-bank').click();
+  await document.querySelectorAll('.practice-list')[0].click();
+  await document.querySelectorAll('[data-size]').find((button) => button.dataset.size === 'All').click();
+  await document.getElementById('start-practice').click();
+}
+
+async function submitPracticeAnswer(document, answer) {
+  document.getElementById('answer').value = answer;
+  await document.getElementById('practice-form').dispatchEvent('submit');
+}
+
+async function testNormalPracticeAudioMatchesTheAcceptedAnswerAtEveryShuffledIndex() {
+  const savedMistakes = [];
+  const { document, playWordCalls } = loadShuffledPracticeApp(savedMistakes);
+  await startShuffledPractice(document);
+
+  for (const [index, word] of ['bear', 'ant'].entries()) {
+    await document.getElementById('play-word').click();
+    assert.equal(playWordCalls[index], word, `played word at index ${index} should match the session word`);
+    await submitPracticeAnswer(document, word);
+    assert.match(document.getElementById('app').innerHTML, /feedback--correct/);
+    if (index === 0) await document.getElementById('next-word').click();
+  }
+
+  assert.deepEqual(playWordCalls, ['bear', 'ant']);
+  assert.deepEqual(savedMistakes, []);
+}
+
+async function testNormalPracticeMistakesUseTheSessionWordAndOriginalListMetadata() {
+  const savedMistakes = [];
+  const { document, playWordCalls } = loadShuffledPracticeApp(savedMistakes);
+  await startShuffledPractice(document);
+  await document.getElementById('play-word').click();
+  await submitPracticeAnswer(document, 'wrong');
+
+  assert.deepEqual(playWordCalls, ['bear']);
+  assert.equal(savedMistakes.length, 1);
+  assert.equal(savedMistakes[0].word, 'bear');
+  assert.equal(savedMistakes[0].wordListId, 'animals');
+  assert.equal(savedMistakes[0].wordListName, 'Animals');
+}
+
 async function run() {
   await testPlayWordRequiresExplicitUserClick();
   await testPlayWordFailureIsVisibleToTheChild();
   await testPracticeFocusReturnsToAnswerAfterEnteringPractice();
+  await testNormalPracticeAudioMatchesTheAcceptedAnswerAtEveryShuffledIndex();
+  await testNormalPracticeMistakesUseTheSessionWordAndOriginalListMetadata();
   console.log('app audio tests passed');
 }
 
