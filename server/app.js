@@ -29,11 +29,51 @@ function createOriginGuard(appOrigin) {
   };
 }
 
-function createApp({ repository, verifyAuthorization, pool, publicConfig, appOrigin, logger = console }) {
+function firstPartyCookie(value) {
+  return value.replace(/;\s*Domain=[^;]+/ig, '');
+}
+
+function createAuthProxy({ authBaseUrl, appOrigin, authFetch = fetch }) {
+  const upstreamBase = String(authBaseUrl || '').replace(/\/$/, '');
+  const origin = appOrigin ? new URL(appOrigin).origin : null;
+  if (!upstreamBase || !origin) throw new Error('Auth proxy configuration is missing.');
+
+  return async (req, res, next) => {
+    try {
+      const suffix = req.originalUrl.slice('/api/auth'.length);
+      const headers = {
+        accept: req.get('accept') || 'application/json',
+        origin,
+      };
+      if (req.get('content-type')) headers['content-type'] = req.get('content-type');
+      if (req.get('cookie')) headers.cookie = req.get('cookie');
+      if (req.get('x-neon-client-info')) headers['x-neon-client-info'] = req.get('x-neon-client-info');
+      const options = { method: req.method, headers, redirect: 'manual' };
+      if (!['GET', 'HEAD'].includes(req.method) && req.body !== undefined) options.body = JSON.stringify(req.body);
+
+      const upstream = await authFetch(`${upstreamBase}${suffix}`, options);
+      for (const name of ['cache-control', 'content-type', 'location', 'set-auth-jwt', 'set-auth-token']) {
+        const value = upstream.headers.get(name);
+        if (value) res.set(name, value);
+      }
+      const cookies = typeof upstream.headers.getSetCookie === 'function'
+        ? upstream.headers.getSetCookie()
+        : [upstream.headers.get('set-cookie')].filter(Boolean);
+      for (const cookie of cookies) res.append('set-cookie', firstPartyCookie(cookie));
+      res.status(upstream.status).send(Buffer.from(await upstream.arrayBuffer()));
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+function createApp({ repository, verifyAuthorization, pool, publicConfig, appOrigin, authBaseUrl, authFetch, logger = console }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '256kb' }));
+
+  if (authBaseUrl) app.all('/api/auth/*path', createAuthProxy({ authBaseUrl, appOrigin, authFetch }));
 
   app.get('/health', (_req, res) => res.json({ status: 'ok' }));
   app.get('/ready', async (_req, res) => {
@@ -65,7 +105,14 @@ function createApp({ repository, verifyAuthorization, pool, publicConfig, appOri
   app.put('/api/v2/word-lists/:id', writeLimiter, async (req, res, next) => {
     try {
       const saved = await repository.upsertWordList(req.user.id, { ...req.body, id: req.params.id });
-      res.json({ wordList: saved });
+      const { progressReset, ...wordList } = saved;
+      res.json({ wordList, progressReset });
+    } catch (error) { next(error); }
+  });
+  app.delete('/api/v2/word-lists/:id', writeLimiter, async (req, res, next) => {
+    try {
+      await repository.deleteWordList(req.user.id, req.params.id);
+      res.status(204).end();
     } catch (error) { next(error); }
   });
   app.post('/api/v2/mistakes', writeLimiter, async (req, res, next) => {
@@ -77,6 +124,16 @@ function createApp({ repository, verifyAuthorization, pool, publicConfig, appOri
       res.status(204).end();
     } catch (error) { next(error); }
   });
+  app.put('/api/v2/word-lists/:id/levels/:level/progress', writeLimiter, async (req, res, next) => {
+    try {
+      const levelProgress = await repository.upsertLevelProgress(req.user.id, {
+        wordListId: req.params.id,
+        levelNumber: Number(req.params.level),
+        bestStars: req.body?.bestStars,
+      });
+      res.json({ levelProgress });
+    } catch (error) { next(error); }
+  });
   app.post('/api/v2/migrate', writeLimiter, async (req, res, next) => {
     try { res.json(await repository.migrate(req.user.id, req.body)); } catch (error) { next(error); }
   });
@@ -85,7 +142,7 @@ function createApp({ repository, verifyAuthorization, pool, publicConfig, appOri
   app.get('/*path', (_req, res) => res.sendFile(path.join(__dirname, '..', 'code', 'index.html')));
 
   app.use((error, req, res, _next) => {
-    const validationCodes = new Set(['invalid_word_list', 'empty_word_list', 'invalid_mistake']);
+    const validationCodes = new Set(['invalid_word_list', 'empty_word_list', 'invalid_mistake', 'invalid_level_progress']);
     const status = Number(error.status)
       || (error.type === 'entity.too.large' ? 413 : validationCodes.has(error.code) ? 400 : 500);
     const code = error.code || (status === 413 ? 'request_too_large' : 'request_failed');
@@ -95,4 +152,4 @@ function createApp({ repository, verifyAuthorization, pool, publicConfig, appOri
   return app;
 }
 
-module.exports = { createApp, createOriginGuard, createRateLimiter };
+module.exports = { createApp, createAuthProxy, createOriginGuard, createRateLimiter, firstPartyCookie };
